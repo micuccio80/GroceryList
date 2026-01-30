@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SheetGrocery - Shared List</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        
+        /* Smooth transitions for checklist items */
+        .item-row { transition: all 0.2s ease; }
+        
+        /* Loading spinner styling */
+        .loading-overlay { 
+            display: none; 
+            background: rgba(255,255,255,0.8); 
+            backdrop-filter: blur(4px); 
+        }
+        body.is-loading .loading-overlay { display: flex; }
+        
+        /* Custom scrollbar for a cleaner look */
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="pb-24">
+
+    <!-- Global Loader -->
+    <div id="loader" class="loading-overlay fixed inset-0 z-50 flex flex-col items-center justify-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent mb-4"></div>
+        <p class="text-blue-600 font-bold animate-pulse">Updating Sheet...</p>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-white border-b sticky top-0 z-20 p-4 shadow-sm">
+        <div class="max-w-md mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-blue-600 flex items-center gap-2">
+                <span>🛒</span> SheetGrocery
+            </h1>
+            <div class="flex items-center gap-2">
+                <span id="item-count" class="bg-blue-100 text-blue-700 text-xs font-bold px-2.5 py-1 rounded-full">0</span>
+                <button onclick="refreshData()" class="p-2 hover:bg-blue-50 rounded-full transition-colors text-blue-600" title="Refresh from Sheet">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-md mx-auto p-4 space-y-6">
+        
+        <!-- Input Section -->
+        <section class="bg-white rounded-2xl shadow-lg p-5 border border-gray-100">
+            <div class="flex flex-col gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Product Name</label>
+                    <input type="text" id="item-input" placeholder="e.g. Almond Milk" 
+                        class="w-full p-4 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500 outline-none text-lg font-medium">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Category</label>
+                    <select id="category-input" class="w-full p-4 bg-gray-50 rounded-xl border-none focus:ring-2 focus:ring-blue-500 outline-none text-gray-600 appearance-none font-medium">
+                        <option value="Produce">🥦 Produce</option>
+                        <option value="Dairy">🥛 Dairy & Eggs</option>
+                        <option value="Meat">🥩 Meat & Seafood</option>
+                        <option value="Bakery">🍞 Bakery</option>
+                        <option value="Pantry">🥫 Pantry & Grains</option>
+                        <option value="Frozen">❄️ Frozen Foods</option>
+                        <option value="Snacks">🍿 Snacks & Drinks</option>
+                        <option value="Household">🧼 Household</option>
+                        <option value="Other">✨ Other</option>
+                    </select>
+                </div>
+
+                <button onclick="addItem()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition-all active:scale-95 shadow-lg shadow-blue-100 flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+                    Add to Shared Sheet
+                </button>
+            </div>
+        </section>
+
+        <!-- Dynamic List -->
+        <div id="grocery-list" class="space-y-3">
+            <!-- Items from Google Sheet will appear here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden text-center py-20">
+            <div class="text-6xl mb-4 opacity-20">📝</div>
+            <h3 class="text-gray-400 font-bold text-lg">Your sheet is empty</h3>
+            <p class="text-gray-300 text-sm">Add something to sync it across devices</p>
+        </div>
+    </main>
+
+    <!-- Fixed Footer -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-md border-t p-4 z-10">
+        <div class="max-w-md mx-auto grid grid-cols-2 gap-3">
+            <button onclick="clearChecked()" class="py-4 px-4 bg-gray-100 rounded-2xl text-sm font-bold text-gray-500 hover:bg-red-50 hover:text-red-500 transition-all">
+                Clear Completed
+            </button>
+            <button onclick="copyAppLink()" class="py-4 px-4 bg-blue-50 rounded-2xl text-sm font-bold text-blue-600 hover:bg-blue-100 transition-all">
+                Invite Others
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * IMPORTANT: Paste your Google Web App URL (from the 'Deploy' step) here.
+         * It should look like: https://script.google.com/macros/s/.../exec
+         */
+        const SHEET_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzRwBEn8zrjOpA3dvxw15mxdj94iI-u5yQLN8hAepvzb7DtrjXq3aOcvnTKo-hLAUgrsw/exec"; 
+
+        let items = [];
+
+        /**
+         * Fetch all items from the Google Sheet
+         */
+        async function refreshData() {
+            if (!SHEET_SCRIPT_URL) {
+                alert("Please add your Google Script URL to the code (line 114)!");
+                return;
+            }
+            
+            document.body.classList.add('is-loading');
+            try {
+                const response = await fetch(SHEET_SCRIPT_URL);
+                const data = await response.json();
+                
+                // Note: The script returns column names as keys (Name, Category, etc.)
+                items = data;
+                render();
+            } catch (err) {
+                console.error("Fetch Error:", err);
+            } finally {
+                document.body.classList.remove('is-loading');
+            }
+        }
+
+        /**
+         * Add a new row to the Sheet
+         */
+        async function addItem() {
+            const nameInput = document.getElementById('item-input');
+            const catInput = document.getElementById('category-input');
+            const name = nameInput.value.trim();
+
+            if (!name) return;
+
+            document.body.classList.add('is-loading');
+            try {
+                await fetch(SHEET_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // Required for Google Scripts
+                    body: JSON.stringify({ 
+                        action: 'add', 
+                        id: Date.now().toString(), 
+                        name: name, 
+                        category: catInput.value 
+                    })
+                });
+                
+                nameInput.value = '';
+                // Small delay to allow Google Sheets to process the write
+                setTimeout(refreshData, 1500);
+            } catch (err) {
+                console.error("Add Error:", err);
+                document.body.classList.remove('is-loading');
+            }
+        }
+
+        /**
+         * Toggle the 'Checked' column for a specific ID
+         */
+        async function toggleItem(id) {
+            document.body.classList.add('is-loading');
+            try {
+                await fetch(SHEET_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body: JSON.stringify({ action: 'toggle', id: id.toString() })
+                });
+                setTimeout(refreshData, 1000);
+            } catch (err) {
+                console.error("Toggle Error:", err);
+                document.body.classList.remove('is-loading');
+            }
+        }
+
+        /**
+         * Trigger the clear action to delete checked rows
+         */
+        async function clearChecked() {
+            if (!confirm("Remove all completed items from the Sheet?")) return;
+            
+            document.body.classList.add('is-loading');
+            try {
+                await fetch(SHEET_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body: JSON.stringify({ action: 'clear' })
+                });
+                setTimeout(refreshData, 1500);
+            } catch (err) {
+                console.error("Clear Error:", err);
+                document.body.classList.remove('is-loading');
+            }
+        }
+
+        /**
+         * Share the current URL
+         */
+        function copyAppLink() {
+            const url = window.location.href;
+            navigator.clipboard.writeText(url).then(() => {
+                alert("App link copied! Send this to anyone who needs to see the list.");
+            });
+        }
+
+        /**
+         * Update the UI with fetched data
+         */
+        function render() {
+            const listElement = document.getElementById('grocery-list');
+            const emptyState = document.getElementById('empty-state');
+            const countBadge = document.getElementById('item-count');
+
+            countBadge.innerText = items.filter(i => !i.Checked).length;
+            
+            if (items.length === 0) {
+                emptyState.classList.remove('hidden');
+                listElement.innerHTML = '';
+            } else {
+                emptyState.classList.add('hidden');
+                // Sort: Unchecked items first, then by Date
+                const sortedItems = [...items].sort((a, b) => a.Checked - b.Checked);
+                
+                listElement.innerHTML = sortedItems.map(item => `
+                    <div class="item-row flex items-center justify-between p-4 bg-white rounded-2xl border border-gray-100 shadow-sm ${item.Checked ? 'opacity-50 grayscale' : ''}">
+                        <div class="flex items-center gap-4 flex-1 cursor-pointer" onclick="toggleItem('${item.ID}')">
+                            <div class="w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors ${item.Checked ? 'bg-blue-600 border-blue-600' : 'border-gray-200 bg-gray-50'}">
+                                ${item.Checked ? '<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>' : ''}
+                            </div>
+                            <div>
+                                <p class="font-bold text-gray-800 ${item.Checked ? 'line-through text-gray-400' : ''}">${item.Name}</p>
+                                <p class="text-[10px] font-bold text-blue-400 uppercase tracking-widest">${item.Category}</p>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        // Auto-load data on page entry
+        if (SHEET_SCRIPT_URL) {
+            refreshData();
+        } else {
+            console.warn("Please configure SHEET_SCRIPT_URL to enable the app.");
+        }
+    </script>
+</body>
+</html>
